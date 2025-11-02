@@ -1,0 +1,418 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>submanagement</title>
+  <style>
+    :root { --accent:#2563eb; --border:#e5e7eb; --muted:#6b7280; --bg:#f8fafc; }
+    *{box-sizing:border-box}
+    body{margin:0;font-family:system-ui,-apple-system,Segoe UI,Roboto,"Noto Sans JP",sans-serif;color:#0f172a;background:var(--bg)}
+    .app-header{position:sticky;top:0;z-index:10;background:rgba(248,250,252,.92);backdrop-filter:blur(6px);border-bottom:1px solid var(--border)}
+    .app-header h1{margin:0;padding:14px 16px;font-size:18px}
+    .container{max-width:960px;margin:0 auto;padding:16px}
+    .card{background:#fff;border:1px solid var(--border);border-radius:12px;padding:16px;box-shadow:0 2px 8px rgba(0,0,0,.06);margin-bottom:16px}
+    .card h2{margin:0 0 12px;font-size:16px}
+
+    .field{margin-bottom:12px}
+    .field label{display:block;margin-bottom:6px;color:var(--muted);font-size:13px}
+    .input,.edit-input{width:100%;padding:12px;border:1px solid #d1d5db;border-radius:10px;background:#fff;font-size:16px}
+    .input:focus,.edit-input:focus{outline:2px solid var(--accent);border-color:var(--accent)}
+    .checkbox{display:flex;align-items:center;gap:8px;color:#374151}
+    .checkbox input{width:20px;height:20px}
+    .actions{display:flex;gap:8px}
+    button{cursor:pointer;border:none;border-radius:10px;padding:12px 14px;font-size:16px}
+    button.primary{background:var(--accent);color:#fff}
+    button.ghost{background:#fff;color:#111;border:1px solid #d1d5db}
+    button.warn{background:#ef4444;color:#fff}
+    button.flat{background:transparent;color:#374151;padding:8px 10px}
+    button:active{transform:translateY(1px)}
+
+    .totals-row{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:8px}
+    .total-line{font-size:18px;font-weight:700}
+    .total-label{color:#475569;font-weight:500;margin-right:6px;white-space:nowrap}
+    .total-value{font-size:22px}
+    .subtle{color:#64748b;font-size:13px}
+
+    .tabs{display:flex;gap:8px;margin-bottom:12px}
+    .tab{border:1px solid var(--border);background:#fff;padding:8px 12px;border-radius:999px;font-size:14px;color:#334155}
+    .tab.active{background:#e0ecff;border-color:#99b8ff;color:#1e3a8a}
+
+    .table-wrap{width:100%;overflow-x:auto}
+    table{width:100%;border-collapse:separate;border-spacing:0}
+    thead th{position:sticky;top:0;background:#f1f5f9;border-bottom:1px solid var(--border);text-align:left;padding:10px;font-size:13px;color:#475569}
+    tbody td{border-bottom:1px solid var(--border);padding:10px;font-size:14px;vertical-align:middle}
+    tbody tr:last-child td{border-bottom:none}
+    .center{text-align:center}
+    .right{text-align:right}
+    .status-dot{width:10px;height:10px;border-radius:50%;display:inline-block;background:#22c55e}
+    .status-dot.inactive{background:#ef4444}
+    .empty{text-align:center;color:#94a3b8;padding:16px 0}
+    .actions-cell{display:flex;gap:6px;justify-content:flex-end}
+
+    @media (max-width:640px){.container{padding:12px}}
+  </style>
+</head>
+<body>
+  <header class="app-header">
+    <h1>submanagement</h1>
+  </header>
+
+  <main class="container">
+    <section class="card">
+      <div class="totals-row">
+        <div class="total-line"><span class="total-label">合計</span><span id="total" class="total-value">-</span></div>
+        <div style="display:flex; align-items:center; gap:8px">
+          <label for="month" class="total-label">対象月</label>
+          <input id="month" type="month" class="input" style="max-width:190px">
+        </div>
+      </div>
+      <div class="subtle" id="cycle-text">集計期間: -</div>
+      <div class="total-line" style="font-size:14px;color:#475569;margin-top:6px">
+        内訳: サブスク <span id="total-subs">-</span> ＋ 課金 <span id="total-charges">-</span>
+      </div>
+    </section>
+
+    <section class="card">
+      <div class="tabs" role="tablist">
+        <button id="tab-sub" class="tab active" role="tab" aria-selected="true">サブスク追加</button>
+        <button id="tab-charge" class="tab" role="tab" aria-selected="false">課金追加</button>
+      </div>
+
+      <form id="form-sub" autocomplete="on">
+        <div class="field">
+          <label for="sub-name">サービス名</label>
+          <input id="sub-name" class="input" type="text" required placeholder="例：Netflix">
+        </div>
+        <div class="field">
+          <label for="sub-amount">月額（円）</label>
+          <input id="sub-amount" class="input" type="number" inputmode="numeric" pattern="\d*" min="0" step="1" required placeholder="例：1200">
+        </div>
+        <div class="field">
+          <label class="checkbox"><input id="sub-active" type="checkbox" checked> 稼働中として追加</label>
+        </div>
+        <div class="actions">
+          <button type="submit" class="primary">追加</button>
+          <button type="reset" class="ghost">クリア</button>
+        </div>
+      </form>
+
+      <form id="form-charge" autocomplete="on" style="display:none">
+        <div class="field">
+          <label for="chg-name">名称</label>
+          <input id="chg-name" class="input" type="text" required placeholder="例：書籍購入">
+        </div>
+        <div class="field">
+          <label for="chg-amount">金額（円）</label>
+          <input id="chg-amount" class="input" type="number" inputmode="numeric" pattern="\d*" min="0" step="1" required placeholder="例：1800">
+        </div>
+        <div class="field">
+          <label for="chg-date">日付</label>
+          <input id="chg-date" class="input" type="date" required>
+        </div>
+        <div class="actions">
+          <button type="submit" class="primary">追加</button>
+          <button type="reset" class="ghost">クリア</button>
+        </div>
+      </form>
+    </section>
+
+    <section class="card">
+      <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;">
+        <h2>サブスク一覧</h2>
+        <div style="width:50%">
+          <input id="sub-search" type="search" class="input" placeholder="検索（サービス名）" aria-label="検索">
+        </div>
+      </div>
+      <div class="table-wrap">
+        <table aria-label="サブスク一覧">
+          <thead>
+            <tr>
+              <th class="center" style="width:56px">稼働</th>
+              <th>サービス名</th>
+              <th class="right" style="width:140px">月額（円）</th>
+              <th class="right" style="width:220px">操作</th>
+            </tr>
+          </thead>
+          <tbody id="subs-tbody"></tbody>
+        </table>
+      </div>
+      <div id="subs-empty" class="empty">まだ項目がありません。上のフォームから追加してください。</div>
+    </section>
+
+    <section class="card">
+      <h2>課金一覧（集計期間）</h2>
+      <div class="table-wrap">
+        <table aria-label="課金一覧">
+          <thead>
+            <tr>
+              <th style="width:130px">日付</th>
+              <th>名称</th>
+              <th class="right" style="width:140px">金額（円）</th>
+              <th class="right" style="width:220px">操作</th>
+            </tr>
+          </thead>
+          <tbody id="chg-tbody"></tbody>
+        </table>
+      </div>
+      <div id="chg-empty" class="empty">この期間の課金はありません。</div>
+    </section>
+  </main>
+
+  <footer class="app-footer" style="text-align:center;color:#6b7280;padding:24px 0;font-size:12px">
+    <small>データは端末内（ブラウザのローカル保存）に保存されます。</small>
+  </footer>
+
+  <script>
+    const SUBS_KEY = 'subs_v2';
+    const CHG_KEY = 'charges_v1';
+    const yen = new Intl.NumberFormat('ja-JP', { style: 'currency', currency: 'JPY', maximumFractionDigits: 0 });
+
+    // 既存の v1 データを移行
+    (function migrate(){
+      try{
+        const v1 = localStorage.getItem('subs_v1');
+        if (v1 && !localStorage.getItem(SUBS_KEY)) localStorage.setItem(SUBS_KEY, v1);
+      }catch{}
+    })();
+
+    const $ = (s)=>document.querySelector(s);
+    const monthEl = $('#month');
+    const cycleTextEl = $('#cycle-text');
+    const totalEl = $('#total');
+    const totalSubsEl = $('#total-subs');
+    const totalChgEl = $('#total-charges');
+    const subSearchEl = $('#sub-search');
+    const subsBody = $('#subs-tbody');
+    const subsEmpty = $('#subs-empty');
+    const chgBody = $('#chg-tbody');
+    const chgEmpty = $('#chg-empty');
+
+    // 初期の対象月（今日の年月）
+    const today = new Date();
+    monthEl.value = `${today.getFullYear()}-${String(today.getMonth()+1).padStart(2,'0')}`;
+
+    const loadSubs = ()=>{ try { return JSON.parse(localStorage.getItem(SUBS_KEY))||[] } catch { return [] } };
+    const saveSubs = (arr)=> localStorage.setItem(SUBS_KEY, JSON.stringify(arr));
+    const loadChg = ()=>{ try { return JSON.parse(localStorage.getItem(CHG_KEY))||[] } catch { return [] } };
+    const saveChg = (arr)=> localStorage.setItem(CHG_KEY, JSON.stringify(arr));
+    const uid = ()=> Date.now().toString(36) + Math.random().toString(36).slice(2,7);
+
+    // 15日締めの集計期間（対象月の15日〜翌月14日）
+    function selectedCycle(){
+      const [y,m] = monthEl.value.split('-').map(Number);
+      const start = new Date(y, m-1, 15);
+      const end = new Date(y, m, 14, 23, 59, 59, 999);
+      return { start, end };
+    }
+    function inSelectedCycle(dateStr){
+      const d = new Date(dateStr + 'T00:00:00');
+      const { start, end } = selectedCycle();
+      return d >= start && d <= end;
+    }
+    function cycleText(){
+      const { start, end } = selectedCycle();
+      const f = (dt)=> `${dt.getFullYear()}/${String(dt.getMonth()+1).padStart(2,'0')}/${String(dt.getDate()).padStart(2,'0')}`;
+      return `集計期間: ${f(start)} 〜 ${f(end)}`;
+    }
+
+    function render(){
+      renderSubs();
+      renderCharges();
+      renderTotals();
+      updateChargeDateBounds();
+      cycleTextEl.textContent = cycleText();
+    }
+
+    // サブスク
+    function renderSubs(){
+      const q = (subSearchEl.value||'').toLowerCase().trim();
+      const items = loadSubs();
+      const view = items.filter(it => !q || it.name.toLowerCase().includes(q));
+      subsBody.innerHTML = view.map(subRowHtml).join('');
+      subsEmpty.style.display = view.length ? 'none':'block';
+    }
+    function subRowHtml(it){
+      return `
+        <tr data-id="${it.id}">
+          <td class="center"><span class="status-dot ${it.active ? '' : 'inactive'}"></span></td>
+          <td>${escapeHtml(it.name)}</td>
+          <td class="right">${yen.format(Number(it.amount)||0)}</td>
+          <td class="right actions-cell">
+            <button class="flat" data-action="sub-toggle">${it.active ? '停止' : '稼働'}</button>
+            <button class="ghost" data-action="sub-edit">編集</button>
+            <button class="warn" data-action="sub-del">削除</button>
+          </td>
+        </tr>`;
+    }
+    subsBody.addEventListener('click', (e)=>{
+      const btn = e.target.closest('button[data-action]');
+      if (!btn) return;
+      const tr = btn.closest('tr');
+      const id = tr?.dataset.id;
+      const items = loadSubs();
+      const idx = items.findIndex(x=>x.id===id);
+      if (idx<0) return;
+      const act = btn.dataset.action;
+      if (act==='sub-toggle'){
+        items[idx].active = !items[idx].active; saveSubs(items); render();
+      } else if (act==='sub-del'){
+        if (!confirm('削除しますか？')) return; items.splice(idx,1); saveSubs(items); render();
+      } else if (act==='sub-edit'){
+        tr.innerHTML = `
+          <td class="center"><span class="status-dot ${items[idx].active ? '' : 'inactive'}"></span></td>
+          <td><input class="edit-input" type="text" value="${escapeAttr(items[idx].name)}" aria-label="サービス名"></td>
+          <td class="right"><input class="edit-input" style="max-width:140px;text-align:right" type="number" inputmode="numeric" pattern="\\d*" min="0" step="1" value="${Number(items[idx].amount)||0}" aria-label="月額（円）"></td>
+          <td class="right actions-cell">
+            <button class="primary" data-action="sub-save">保存</button>
+            <button class="ghost" data-action="sub-cancel">キャンセル</button>
+          </td>`;
+      } else if (act==='sub-cancel'){
+        renderSubs();
+      } else if (act==='sub-save'){
+        const [nameInput, amountInput] = tr.querySelectorAll('input');
+        const name = (nameInput?.value||'').trim();
+        const amount = Math.max(0, Math.round(Number(amountInput?.value||0)));
+        if (!name){ alert('サービス名を入力してください'); nameInput.focus(); return; }
+        items[idx].name = name; items[idx].amount = amount; saveSubs(items); render();
+      }
+    });
+
+    // 課金
+    function renderCharges(){
+      const items = loadChg().filter(it => inSelectedCycle(it.date));
+      chgBody.innerHTML = items.map(chgRowHtml).join('');
+      chgEmpty.style.display = items.length ? 'none':'block';
+    }
+    function chgRowHtml(it){
+      return `
+        <tr data-id="${it.id}">
+          <td>${escapeHtml(it.date)}</td>
+          <td>${escapeHtml(it.name)}</td>
+          <td class="right">${yen.format(Number(it.amount)||0)}</td>
+          <td class="right actions-cell">
+            <button class="ghost" data-action="chg-edit">編集</button>
+            <button class="warn" data-action="chg-del">削除</button>
+          </td>
+        </tr>`;
+    }
+    chgBody.addEventListener('click', (e)=>{
+      const btn = e.target.closest('button[data-action]');
+      if (!btn) return;
+      const tr = btn.closest('tr');
+      const id = tr?.dataset.id;
+      const items = loadChg();
+      const idx = items.findIndex(x=>x.id===id);
+      if (idx<0) return;
+      const act = btn.dataset.action;
+      if (act==='chg-del'){
+        if (!confirm('削除しますか？')) return; items.splice(idx,1); saveChg(items); render();
+      } else if (act==='chg-edit'){
+        const { start, end } = selectedCycle();
+        tr.innerHTML = `
+          <td><input class="edit-input" type="date" min="${toDateStr(start)}" max="${toDateStr(end)}" value="${escapeAttr(items[idx].date)}" aria-label="日付"></td>
+          <td><input class="edit-input" type="text" value="${escapeAttr(items[idx].name)}" aria-label="名称"></td>
+          <td class="right"><input class="edit-input" style="max-width:140px;text-align:right" type="number" inputmode="numeric" pattern="\\d*" min="0" step="1" value="${Number(items[idx].amount)||0}" aria-label="金額（円）"></td>
+          <td class="right actions-cell">
+            <button class="primary" data-action="chg-save">保存</button>
+            <button class="ghost" data-action="chg-cancel">キャンセル</button>
+          </td>`;
+      } else if (act==='chg-cancel'){
+        renderCharges();
+      } else if (act==='chg-save'){
+        const [dateInput, nameInput, amountInput] = tr.querySelectorAll('input');
+        const name = (nameInput?.value||'').trim();
+        const amount = Math.max(0, Math.round(Number(amountInput?.value||0)));
+        const date = dateInput?.value || '';
+        if (!name){ alert('名称を入力してください'); nameInput.focus(); return; }
+        if (!date){ alert('日付を入力してください'); dateInput.focus(); return; }
+        items[idx].name = name; items[idx].amount = amount; items[idx].date = date; saveChg(items); render();
+      }
+    });
+
+    function renderTotals(){
+      const subs = loadSubs().filter(it => it.active);
+      const subSum = subs.reduce((s,it)=> s + (Number(it.amount)||0), 0);
+      const chgSum = loadChg().filter(it => inSelectedCycle(it.date)).reduce((s,it)=> s + (Number(it.amount)||0), 0);
+      totalSubsEl.textContent = yen.format(subSum);
+      totalChgEl.textContent = yen.format(chgSum);
+      totalEl.textContent = yen.format(subSum + chgSum);
+    }
+
+    // 追加フォーム：サブスク
+    document.getElementById('form-sub').addEventListener('submit', (e)=>{
+      e.preventDefault();
+      const name = document.getElementById('sub-name').value.trim();
+      const amount = Math.max(0, Math.round(Number(document.getElementById('sub-amount').value||0)));
+      const active = document.getElementById('sub-active').checked;
+      if (!name){ alert('サービス名を入力してください'); return; }
+      const items = loadSubs();
+      items.push({ id: uid(), name, amount, active });
+      saveSubs(items);
+      e.target.reset();
+      document.getElementById('sub-active').checked = true;
+      render();
+    });
+
+    // 追加フォーム：課金
+    document.getElementById('form-charge').addEventListener('submit', (e)=>{
+      e.preventDefault();
+      const name = document.getElementById('chg-name').value.trim();
+      const amount = Math.max(0, Math.round(Number(document.getElementById('chg-amount').value||0)));
+      const date = document.getElementById('chg-date').value;
+      if (!name){ alert('名称を入力してください'); return; }
+      if (!date){ alert('日付を入力してください'); return; }
+      const items = loadChg();
+      items.push({ id: uid(), name, amount, date });
+      saveChg(items);
+      e.target.reset();
+      setDefaultChargeDate();
+      render();
+    });
+
+    // タブ切替
+    const tabSub = document.getElementById('tab-sub');
+    const tabChg = document.getElementById('tab-charge');
+    const formSub = document.getElementById('form-sub');
+    const formChg = document.getElementById('form-charge');
+    tabSub.addEventListener('click', ()=>{
+      tabSub.classList.add('active'); tabChg.classList.remove('active');
+      formSub.style.display='block'; formChg.style.display='none';
+    });
+    tabChg.addEventListener('click', ()=>{
+      tabChg.classList.add('active'); tabSub.classList.remove('active');
+      formChg.style.display='block'; formSub.style.display='none';
+      setDefaultChargeDate();
+    });
+
+    // 日付デフォルトと範囲（15日〜翌14日）
+    function toDateStr(dt){ return `${dt.getFullYear()}-${String(dt.getMonth()+1).padStart(2,'0')}-${String(dt.getDate()).padStart(2,'0')}`; }
+    function updateChargeDateBounds(){
+      const dateEl = document.getElementById('chg-date');
+      const { start, end } = selectedCycle();
+      dateEl.min = toDateStr(start);
+      dateEl.max = toDateStr(end);
+    }
+    function setDefaultChargeDate(){
+      const dateEl = document.getElementById('chg-date');
+      const { start, end } = selectedCycle();
+      const now = new Date();
+      const inside = now >= start && now <= end;
+      dateEl.value = toDateStr(inside ? now : start);
+      updateChargeDateBounds();
+    }
+
+    // 監視
+    monthEl.addEventListener('change', ()=>{ setDefaultChargeDate(); render(); });
+    subSearchEl.addEventListener('input', render);
+
+    function escapeHtml(s=''){ return s.replace(/[&<>\"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c])); }
+    function escapeAttr(s=''){ return s.replace(/\"/g,'&quot;'); }
+
+    // 初期化
+    setDefaultChargeDate();
+    render();
+  </script>
+</body>
+</html>
+
